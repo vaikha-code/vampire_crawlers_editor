@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>JSON Editor</title>
+    <style>
+      body {
+        font-family: Arial;
+        padding: 20px;
+        background: radial-gradient(circle at top, #0f172a, #020617);
+        color: #e0f2fe;
+      }
+
+      .glass {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(12px);
+        border-radius: 16px;
+        box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+        padding: 20px;
+        margin-bottom: 20px;
+      }
+
+      .drop-zone {
+        border: 2px dashed rgba(0, 255, 255, 0.5);
+        padding: 40px;
+        text-align: center;
+        transition: 0.3s;
+      }
+
+      .drop-zone:hover {
+        box-shadow: 0 0 20px cyan;
+      }
+
+      input {
+        padding: 10px;
+        border-radius: 10px;
+        border: none;
+        background: rgba(0, 0, 0, 0.4);
+        color: cyan;
+        outline: none;
+        box-shadow: inset 0 0 10px rgba(0, 255, 255, 0.5);
+      }
+
+      button {
+        padding: 10px;
+        border-radius: 10px;
+        border: none;
+        background: rgba(0, 255, 255, 0.2);
+        color: cyan;
+        cursor: pointer;
+        transition: 0.2s;
+        box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+      }
+
+      button:hover {
+        background: cyan;
+        color: black;
+        box-shadow: 0 0 20px cyan;
+      }
+
+      .char-btn {
+        display: block;
+        margin: 6px 0;
+        width: 100%;
+      }
+
+      h2,
+      h3 {
+        text-shadow: 0 0 10px cyan;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>✨ Vampire Crawlers Editor</h2>
+    <h3>
+      %USERPROFILE%\AppData\LocalLow\Nosebleed Interactive\Vampire Crawlers\Save
+    </h3>
+
+    <div class="glass drop-zone" id="dropZone">Drag & Drop save here</div>
+
+    <div id="editor" style="display: none">
+      <div class="glass">
+        <h3>Coins</h3>
+        <input type="number" id="coinsInput" />
+      </div>
+
+      <div class="glass">
+        <h3>Character Unlocker</h3>
+        <div id="charButtons"></div>
+      </div>
+
+      <div class="glass">
+        <button onclick="downloadJSON()">⬇ Download Modified save</button>
+      </div>
+    </div>
+
+    <script>
+      let rawText = "";
+      let fileName = "modified.json";
+      let coinValue = 0;
+      let achievements = [];
+
+      const characters = [
+        "SimpleAchievement_Character_Antonio",
+        "SimpleAchievement_Character_Pugnala",
+        "SimpleAchievement_Character_Giovanna",
+        "SimpleAchievement_Character_Concetta",
+        "SimpleAchievement_Character_Poppea",
+        "SimpleAchievement_Character_MissingNo",
+        "MetricAchievement_Character_Gennaro",
+        "MetricAchievement_Character_Arca",
+        "MetricAchievement_Character_Poe",
+        "MetricAchievement_Character_Dommario",
+        "MetricAchievement_Character_Ramba",
+        "MetricAchievement_Character_Porta",
+        "MetricAchievement_Character_Mortuccio",
+        "MetricAchievement_Character_Cavallo",
+        "MetricAchievement_Character_Krochi",
+        "MetricAchievement_Character_Clerici",
+        "MetricAchievement_Character_OSole",
+        "MetricAchievement_Character_Christine",
+      ];
+
+      const dropZone = document.getElementById("dropZone");
+
+      dropZone.addEventListener("dragover", (e) => e.preventDefault());
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const file = e.dataTransfer.files[0];
+        fileName = file.name; // keep original name
+        const reader = new FileReader();
+
+        reader.onload = function (event) {
+          rawText = event.target.result;
+          parsePartial();
+          initEditor();
+        };
+
+        reader.readAsText(file);
+      });
+
+      function parsePartial() {
+        // Extract ONLY TotalCoins inside ProgressionSaveData
+        const coinMatch = rawText.match(
+          /"ProgressionSaveData"\s*:\s*\{[\s\S]*?"TotalCoins"\s*:\s*(\d+)/,
+        );
+        coinValue = coinMatch ? parseInt(coinMatch[1]) : 0;
+
+        const achMatch = rawText.match(
+          /"AchievementsUnlocked"\s*:\s*\[(.*?)\]/s,
+        );
+
+        if (achMatch) {
+          const block = achMatch[1];
+          const keyMatches = [...block.matchAll(/"Key"\s*:\s*"(.*?)"/g)];
+          achievements = keyMatches.map((m) => m[1]);
+        } else {
+          achievements = [];
+        }
+      }
+
+      function initEditor() {
+        document.getElementById("editor").style.display = "block";
+        document.getElementById("coinsInput").value = coinValue;
+
+        const container = document.getElementById("charButtons");
+        container.innerHTML = "";
+
+        characters.forEach((char) => {
+          if (!achievements.includes(char)) {
+            const btn = document.createElement("button");
+            btn.textContent = "Add " + char;
+            btn.className = "char-btn";
+            btn.onclick = () => addCharacter(char);
+            container.appendChild(btn);
+          }
+        });
+
+        if (container.innerHTML === "") {
+          container.innerHTML = "<p>All characters already unlocked ✅</p>";
+        }
+      }
+
+      function addCharacter(key) {
+        if (!achievements.includes(key)) {
+          achievements.push(key);
+          initEditor();
+        }
+      }
+
+      function downloadJSON() {
+        let modified = rawText;
+
+        // Replace ONLY ProgressionSaveData TotalCoins
+        modified = modified.replace(
+          /("ProgressionSaveData"\s*:\s*\{[\s\S]*?"TotalCoins"\s*:\s*)\d+/,
+          `$1${document.getElementById("coinsInput").value}`,
+        );
+
+        const newAchievements = achievements
+          .map((k) => `{"Key":"${k}","Value":true}`)
+          .join(",");
+        modified = modified.replace(
+          /("AchievementsUnlocked"\s*:\s*\[)(.*?)(\])/s,
+          `$1${newAchievements}$3`,
+        );
+
+        // Clear checksum
+        modified = modified.replace(/("Checksum"\s*:\s*")([^"]*)(")/, "$1$3");
+
+        const blob = new Blob([modified], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = fileName; // keep original file name
+        a.click();
+      }
+    </script>
+  </body>
+</html>
